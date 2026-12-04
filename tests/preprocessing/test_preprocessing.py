@@ -1,0 +1,78 @@
+import numpy as np
+import pandas as pd
+import pytest
+from hamcrest import assert_that, equal_to
+from numpy.testing import assert_allclose
+
+from session_risk.preprocessing import build_preprocessor
+
+
+@pytest.fixture
+def training_features() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "handshake_ms": [0, 3],
+            "sensor_consistency": [0.25, 0.75],
+            "retry_count": [0, 2],
+            "sensor_avg_var": [0.5, 1.5],
+            "sensor_count": [2, 6],
+            "permission_count": [1, 5],
+            "step_ratio": [0, 0.003],
+            "utc_hour_cos": [0, 1],
+            "utc_hour_sin": [-1, 0],
+        }
+    )
+
+
+def test_transforms_shuffled_columns_using_training_statistics(training_features):
+    held_out_features = pd.DataFrame(
+        {
+            "utc_hour_sin": [0, 1],
+            "step_ratio": [0, 0.007],
+            "sensor_count": [4, 7],
+            "retry_count": [1, 4],
+            "handshake_ms": [7, 0],
+            "sensor_avg_var": [0.25, 1.5],
+            "utc_hour_cos": [1, 0],
+            "permission_count": [0, 4],
+            "sensor_consistency": [0.75, 0.5],
+        }
+    )
+    preprocessor = build_preprocessor().fit(training_features)
+
+    assert_that(
+        preprocessor.get_feature_names_out().tolist(),
+        equal_to([
+            "handshake_ms",
+            "step_ratio",
+            "sensor_consistency",
+            "retry_count",
+            "sensor_avg_var",
+            "sensor_count",
+            "permission_count",
+            "utc_hour_cos",
+            "utc_hour_sin",
+        ]),
+    )
+    assert_allclose(
+        preprocessor.transform(held_out_features),
+        [
+            [2, -1, 1, 0, -1.5, 0, -1.5, 1, 1],
+            [-1, 2, 0, 3, 1, 1.5, 0.5, -1, 3],
+        ],
+        atol=1e-12,
+    )
+
+
+def test_scales_sensor_consistency_before_imputing_missing_values(training_features):
+    missing_row = training_features.iloc[[0]].assign(sensor_consistency=np.nan)
+    training_with_missing = pd.concat([training_features, missing_row], ignore_index=True)
+    held_out_features = training_features.assign(sensor_consistency=[np.nan, 0.0])
+
+    preprocessor = build_preprocessor().fit(training_with_missing)
+    transformed = pd.DataFrame(
+        preprocessor.transform(held_out_features),
+        columns=preprocessor.get_feature_names_out(),
+    )
+
+    assert_allclose(transformed["sensor_consistency"], [0.0, -2.0])
