@@ -4,6 +4,7 @@ import pytest
 from hamcrest import assert_that, equal_to
 from numpy.testing import assert_allclose
 
+from session_risk import preprocessing
 from session_risk.preprocessing import build_preprocessor
 
 
@@ -76,3 +77,23 @@ def test_scales_sensor_consistency_before_imputing_missing_values(training_featu
     )
 
     assert_allclose(transformed["sensor_consistency"], [0.0, -2.0])
+
+
+def test_discovers_new_group_in_its_declared_order(training_features, tmp_path, monkeypatch):
+    (tmp_path / "_test_extra_group.py").write_text(
+        "from sklearn.preprocessing import StandardScaler\n\n"
+        "GROUP_ORDER = 15\n\n"
+        "def build_group():\n"
+        "    return 'extra', StandardScaler(), ['extra_feature']\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(preprocessing, "__path__", [*preprocessing.__path__, str(tmp_path)])
+    features = training_features.assign(extra_feature=[5, 9])
+
+    preprocessor = build_preprocessor().fit(features)
+
+    assert_that(
+        preprocessor.get_feature_names_out()[:3].tolist(),
+        equal_to(["handshake_ms", "extra_feature", "step_ratio"]),
+    )
+    assert_allclose(preprocessor.transform(features)[:, 1], [-1, 1])

@@ -1,16 +1,9 @@
-import numpy as np
-from sklearn.compose import ColumnTransformer
-from sklearn.impute import SimpleImputer
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import FunctionTransformer, StandardScaler
+from importlib import import_module
+from pkgutil import iter_modules
 
-from session_risk.features.sensors import SENSOR_SAMPLE_COUNT_COLUMNS
+from sklearn.compose import ColumnTransformer
 
 __all__ = ["build_preprocessor"]
-
-
-def _log_step_ratio(values):
-    return np.log1p(values * 1000)
 
 
 def build_preprocessor(*, sensor_sample_counts: bool = False) -> ColumnTransformer:
@@ -20,49 +13,20 @@ def build_preprocessor(*, sensor_sample_counts: bool = False) -> ColumnTransform
     sensor_avg_var, sensor_count, permission_count, utc_hour_cos, utc_hour_sin.
     Optional sensor sample counts are appended.
     """
-    sample_count_group = (
-        [("sample_counts", StandardScaler(), SENSOR_SAMPLE_COUNT_COLUMNS)]
-        if sensor_sample_counts else []
+    modules = (
+        import_module(f".{module.name}", __name__)
+        for module in iter_modules(__path__)
+        if module.name.startswith("_") and not module.ispkg
+    )
+    groups = sorted(
+        (module for module in modules if hasattr(module, "build_group")),
+        key=lambda module: (module.GROUP_ORDER, module.__name__),
     )
     return ColumnTransformer(
         [
-            (
-                "handshake",
-                make_pipeline(
-                    FunctionTransformer(np.log1p, feature_names_out="one-to-one"),
-                    StandardScaler(),
-                ),
-                ["handshake_ms"],
-            ),
-            (
-                "step",
-                make_pipeline(
-                    FunctionTransformer(_log_step_ratio, feature_names_out="one-to-one"),
-                    StandardScaler(),
-                ),
-                ["step_ratio"],
-            ),
-            (
-                "consistency",
-                make_pipeline(
-                    StandardScaler(),
-                    SimpleImputer(strategy="constant", fill_value=0),
-                ),
-                ["sensor_consistency"],
-            ),
-            (
-                "standard",
-                StandardScaler(),
-                [
-                    "retry_count",
-                    "sensor_avg_var",
-                    "sensor_count",
-                    "permission_count",
-                    "utc_hour_cos",
-                    "utc_hour_sin",
-                ],
-            ),
-            *sample_count_group,
+            group.build_group()
+            for group in groups
+            if sensor_sample_counts or not getattr(group, "REQUIRES_SENSOR_SAMPLE_COUNTS", False)
         ],
         verbose_feature_names_out=False,
     )
