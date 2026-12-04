@@ -1,0 +1,10 @@
+Held-out folds (precision, recall, F1 for class 1 at score > {cutoff:g})
+{fold_table}
+
+Mean fold AP: {mean_fold_ap:.4f}   Pooled AP: {pooled_ap:.4f}
+
+Pooled classification metrics (accuracy: {accuracy:.4f})
+{class_table}
+
+Pooled confusion matrix (rows: actual, columns: predicted)
+{confusion_matrix}
