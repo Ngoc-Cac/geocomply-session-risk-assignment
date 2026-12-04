@@ -1,0 +1,35 @@
+[project]
+name = "session-risk"
+version = "0.1.0"
+description = "Risk scoring for session streams"
+requires-python = ">=3.14"
+dependencies = [
+    "joblib",
+    "matplotlib",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+]
+
+[project.scripts]
+session_risk = "session_risk._cli.main:main"
+
+[dependency-groups]
+analysis = [
+    "ipykernel",
+    "ipython",
+    "ipywidgets",
+]
+dev = [
+    "pyhamcrest",
+    "pytest",
+    "ruff>=0.17.6",
+    "ty>=1.1.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+extend-exclude = ["*.ipynb"]
