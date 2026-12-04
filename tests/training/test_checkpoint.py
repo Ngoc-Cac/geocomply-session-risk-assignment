@@ -5,6 +5,7 @@ import tomllib
 from hashlib import sha256
 
 import pandas as pd
+import pytest
 from hamcrest import assert_that, equal_to, has_key, has_length, is_, not_
 from numpy.testing import assert_array_equal
 from pandas.testing import assert_frame_equal
@@ -16,13 +17,15 @@ from session_risk.training.data_models import (
 )
 
 
-def test_training_manifest_reproduces_saved_results(tmp_path):
+@pytest.mark.parametrize("sensor_sample_counts", [False, True])
+def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_counts):
     config_path = tmp_path / "training.toml"
+    features_toml = "[features]\nsensor_sample_counts = true\n" if sensor_sample_counts else ""
     config_path.write_text(
         "description = 'Fixture settings'\n"
         "[model]\nC = 0.5\nsolver = 'lbfgs'\nmax_iter = 50\n"
         "[cross_validation]\nfolds = 3\nseed = 13\n"
-        "[evaluation]\nthreshold = 0.7\n",
+        f"[evaluation]\nthreshold = 0.7\n{features_toml}",
         encoding="utf-8",
     )
     sessions = pd.DataFrame(
@@ -31,9 +34,9 @@ def test_training_manifest_reproduces_saved_results(tmp_path):
             "account_id": account,
             "event_ts": f"2026-09-01T0{label}:00:00Z",
             "handshake_ms": 5 + label,
-            "sensor_consistency": 0.8 - 0.5 * label,
+            "sensor_consistency": "" if account == "01" and label == 0 else 0.8 - 0.5 * label,
             "retry_count": label,
-            "sensor_payload": '{"gyro": {"var": 0.5}}',
+            "sensor_payload": json.dumps({"gyro": {"var": 0.5, "n": 20 - 12 * label}}),
             "granted_permissions": "camera",
             "step_ratio": 0.001,
             "label": label,
@@ -60,6 +63,7 @@ def test_training_manifest_reproduces_saved_results(tmp_path):
 
     config = TrainingConfig.load_config(config_path)
     assert_that(config.model, equal_to(LogisticRegressionConfig(C=0.5, solver="lbfgs", max_iter=50)))
+    assert_that(config.features.sensor_sample_counts, is_(sensor_sample_counts))
     assert_that(TrainingConfig.load_config(manifest_path), equal_to(config))
     manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
     assert_that(manifest["model"]["kind"], equal_to("logistic_regression"))
@@ -81,6 +85,12 @@ def test_training_manifest_reproduces_saved_results(tmp_path):
     assert_frame_equal(result.predictions, rerun.predictions, check_exact=True)
     assert_that(result.predictions["session_id"].tolist(), equal_to(sessions["session_id"].tolist()))
     assert_that(result.predictions["account_id"].tolist(), equal_to(sessions["account_id"].tolist()))
+    raw_sessions = sessions.drop(columns="label")
+    checkpoint = TrainingResult.load_checkpoint(original)
+    feature_names = checkpoint.named_steps["preprocessing"].get_feature_names_out().tolist()
+    assert_that(feature_names, has_length(17 if sensor_sample_counts else 9))
+    assert_that("gyro_count" in feature_names, is_(sensor_sample_counts))
     assert_array_equal(
-        TrainingResult.load_checkpoint(original).predict_proba(sessions), rerun.model.predict_proba(sessions),
+        checkpoint.decision_function(raw_sessions),
+        rerun.model.decision_function(raw_sessions),
     )

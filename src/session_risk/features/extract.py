@@ -1,15 +1,22 @@
 import pandas as pd
 
 from .permissions import count_permissions
-from .sensors import extract_sensor_features
+from .sensors import SENSOR_SAMPLE_COUNT_COLUMNS, extract_sensor_features
 from .timestamps import extract_utc_hour_features
 
 
-def extract_features(rows: pd.DataFrame) -> pd.DataFrame:
-    """Return the nine numeric baseline features on the input row index."""
-    sensors = extract_sensor_features(rows["sensor_payload"])
+def extract_features(
+    rows: pd.DataFrame,
+    *,
+    use_sensor_type_counts: bool = False,
+) -> pd.DataFrame:
+    """Return numeric baseline features and, optionally, per-type sample counts."""
+    sensors = extract_sensor_features(
+        rows["sensor_payload"],
+        per_type_counts=use_sensor_type_counts
+    )
     time = extract_utc_hour_features(rows["event_ts"])
-    return pd.DataFrame(
+    features = pd.DataFrame(
         {
             "handshake_ms": pd.to_numeric(rows["handshake_ms"]),
             "sensor_consistency": pd.to_numeric(rows["sensor_consistency"]).astype(float),
@@ -23,3 +30,6 @@ def extract_features(rows: pd.DataFrame) -> pd.DataFrame:
         },
         index=rows.index,
     )
+    if use_sensor_type_counts:
+        features = pd.concat([features, sensors[SENSOR_SAMPLE_COUNT_COLUMNS]], axis=1)
+    return features

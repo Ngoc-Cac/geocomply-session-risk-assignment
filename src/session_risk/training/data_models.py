@@ -38,10 +38,20 @@ class EvaluationConfig:
 
 
 @dataclass(frozen=True)
+class FeatureConfig:
+    sensor_sample_counts: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.sensor_sample_counts, bool):
+            raise TypeError("features.sensor_sample_counts must be a boolean")
+
+
+@dataclass(frozen=True)
 class TrainingConfig:
     model: LogisticRegressionConfig
     cross_validation: CrossValidationConfig
     evaluation: EvaluationConfig
+    features: FeatureConfig = FeatureConfig()
 
     @staticmethod
     def load_config(path: Path) -> TrainingConfig:
@@ -63,6 +73,7 @@ class TrainingConfig:
                 model=LogisticRegressionConfig(**model),
                 cross_validation=CrossValidationConfig(**settings["cross_validation"]),
                 evaluation=EvaluationConfig(**settings["evaluation"]),
+                features=FeatureConfig(**settings.get("features", {})),
             )
         except TypeError as error:
             raise ValueError(f"Invalid training config: {error}") from error

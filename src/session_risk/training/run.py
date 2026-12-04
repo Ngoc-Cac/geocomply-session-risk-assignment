@@ -16,7 +16,8 @@ def run_training(sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResu
     pipeline = build_pipeline(
         C=model_config.C,
         solver=model_config.solver,
-        max_iter=model_config.max_iter
+        max_iter=model_config.max_iter,
+        sensor_sample_counts=config.features.sensor_sample_counts,
     )
     split = config.cross_validation
 
