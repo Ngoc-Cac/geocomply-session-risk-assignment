@@ -1,11 +1,16 @@
 import numpy as np
 import pandas as pd
 import pytest
-from hamcrest import assert_that, equal_to
+from hamcrest import assert_that, equal_to, has_item
 from numpy.testing import assert_allclose
 
 from session_risk import preprocessing
-from session_risk.preprocessing import build_preprocessor
+from session_risk.features.sensors import SENSOR_SAMPLE_COUNT_COLUMNS
+from session_risk.preprocessing import (
+    build_preprocessor,
+    cluster_columns,
+    feature_columns,
+)
 
 
 @pytest.fixture
@@ -104,4 +109,43 @@ def test_discovers_new_group_in_its_declared_order(
         preprocessor.get_feature_names_out()[:3].tolist(),
         equal_to(["handshake_ms", "extra_feature", "step_ratio"]),
     )
+    assert_that(
+        feature_columns()[:3],
+        equal_to(("handshake_ms", "extra_feature", "step_ratio")),
+    )
+    assert_that(cluster_columns(), has_item("extra_feature"))
     assert_allclose(preprocessor.transform(features)[:, 1], [-1, 1])
+
+
+def test_feature_columns_match_preprocessor_output_order(training_features):
+    preprocessor = build_preprocessor().fit(training_features)
+
+    assert_that(
+        feature_columns(),
+        equal_to(tuple(preprocessor.get_feature_names_out().tolist())),
+    )
+
+
+def test_feature_columns_append_optional_sensor_sample_counts():
+    assert_that(
+        feature_columns(sensor_sample_counts=True),
+        equal_to(feature_columns() + tuple(SENSOR_SAMPLE_COUNT_COLUMNS)),
+    )
+
+
+def test_cluster_columns_are_base_predictors_without_consistency():
+    assert_that(
+        cluster_columns(),
+        equal_to(
+            (
+                "handshake_ms",
+                "step_ratio",
+                "retry_count",
+                "sensor_avg_var",
+                "sensor_count",
+                "permission_count",
+                "utc_hour_cos",
+                "utc_hour_sin",
+            )
+        ),
+    )

@@ -1,6 +1,7 @@
 import pandas as pd
 from sklearn.pipeline import Pipeline
 
+from session_risk.preprocessing import cluster_columns as cluster_input_columns
 from session_risk.preprocessing.imputation_selection import (
     fit_with_imputation_selection,
     reconstruction_metrics,
@@ -13,17 +14,6 @@ from .train_utils import (
     account_grouped_splits,
     evaluate_predictions,
     predictions_from_folds,
-)
-
-_CLUSTER_INPUTS = (
-    "handshake_ms",
-    "step_ratio",
-    "retry_count",
-    "sensor_avg_var",
-    "sensor_count",
-    "permission_count",
-    "utc_hour_cos",
-    "utc_hour_sin",
 )
 
 
@@ -42,7 +32,7 @@ def run_training(sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResu
         max_iter=model_config.max_iter,
         sensor_sample_counts=config.features.sensor_sample_counts,
         imputation_method=config.imputation.method,
-        cluster_columns=_CLUSTER_INPUTS,
+        cluster_columns=cluster_input_columns(),
         seed=split.seed,
     )
     return fit_and_evaluate(pipeline, sessions, config)

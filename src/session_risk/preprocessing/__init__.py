@@ -1,9 +1,36 @@
 from importlib import import_module
+from itertools import chain
 from pkgutil import iter_modules
+from typing import Any
 
 from sklearn.compose import ColumnTransformer
 
-__all__ = ["build_preprocessor"]
+__all__ = ["build_preprocessor", "cluster_columns", "feature_columns"]
+
+
+def _discover_groups() -> tuple[Any, ...]:
+    modules = (
+        import_module(f".{module.name}", __name__)
+        for module in iter_modules(__path__)
+        if module.name.startswith("_") and not module.ispkg
+    )
+    return tuple(
+        sorted(
+            (module for module in modules if hasattr(module, "build_group")),
+            key=lambda module: (module.GROUP_ORDER, module.__name__),
+        )
+    )
+
+
+def _groups(
+    *, sensor_sample_counts: bool
+) -> tuple[tuple[str, Any, list[str]], ...]:
+    return tuple(
+        group.build_group()
+        for group in _discover_groups()
+        if sensor_sample_counts
+        or not getattr(group, "REQUIRES_SENSOR_SAMPLE_COUNTS", False)
+    )
 
 
 def build_preprocessor(*, sensor_sample_counts: bool = False) -> ColumnTransformer:
@@ -13,21 +40,26 @@ def build_preprocessor(*, sensor_sample_counts: bool = False) -> ColumnTransform
     sensor_avg_var, sensor_count, permission_count, utc_hour_cos, utc_hour_sin.
     Optional sensor sample counts are appended.
     """
-    modules = (
-        import_module(f".{module.name}", __name__)
-        for module in iter_modules(__path__)
-        if module.name.startswith("_") and not module.ispkg
-    )
-    groups = sorted(
-        (module for module in modules if hasattr(module, "build_group")),
-        key=lambda module: (module.GROUP_ORDER, module.__name__),
-    )
     return ColumnTransformer(
-        [
-            group.build_group()
-            for group in groups
-            if sensor_sample_counts
-            or not getattr(group, "REQUIRES_SENSOR_SAMPLE_COUNTS", False)
-        ],
+        list(_groups(sensor_sample_counts=sensor_sample_counts)),
         verbose_feature_names_out=False,
+    )
+
+
+def feature_columns(*, sensor_sample_counts: bool = False) -> tuple[str, ...]:
+    """Return feature columns in the order produced by preprocessing groups."""
+    return tuple(
+        chain.from_iterable(
+            columns
+            for _, _, columns in _groups(
+                sensor_sample_counts=sensor_sample_counts
+            )
+        )
+    )
+
+
+def cluster_columns() -> tuple[str, ...]:
+    """Return the predictor columns used to cluster rows for imputation."""
+    return tuple(
+        column for column in feature_columns() if column != "sensor_consistency"
     )
