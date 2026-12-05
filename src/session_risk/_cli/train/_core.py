@@ -99,4 +99,6 @@ def run_train(args: argparse.Namespace) -> None:
         staging.rename(output_dir)
 
     _print_metrics(result.metrics)
-    print(f"\nSaved checkpoint, predictions, metrics, and manifest to {output_dir}")
+    print(
+        f"\nSaved checkpoint, serving model, predictions, metrics, and manifest to {output_dir}"
+    )

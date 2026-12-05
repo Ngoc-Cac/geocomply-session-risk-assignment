@@ -2,9 +2,10 @@ import json
 
 import pandas as pd
 from hamcrest import assert_that, equal_to, has_items
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_allclose, assert_array_equal
 from sklearn.model_selection import StratifiedGroupKFold
 
+from session_risk.inference import load_predictor
 from session_risk.training.data_models import (
     CrossValidationConfig,
     EvaluationConfig,
@@ -68,9 +69,16 @@ def test_kmeans_selection_uses_only_outer_training_accounts(monkeypatch, tmp_pat
         assert_that(selection["selected_clusters"], equal_to(2))
         assert_that(selection["candidate_mean_ap"], has_items("2", "3"))
 
-    result.save_checkpoint(tmp_path)
+    paths = result.save(tmp_path)
     raw = sessions.drop(columns="label")
     assert_array_equal(
         TrainingResult.load_checkpoint(tmp_path).decision_function(raw),
         result.model.decision_function(raw),
+    )
+    serving = load_predictor(tmp_path / paths["serving_model"])
+    assert_allclose(
+        [serving.predict(row) for row in raw.to_dict("records")],
+        result.model.decision_function(raw),
+        atol=1e-12,
+        rtol=0,
     )

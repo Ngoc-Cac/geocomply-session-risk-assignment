@@ -9,9 +9,11 @@ import joblib
 import pandas as pd
 from sklearn.pipeline import Pipeline
 
+from session_risk.inference.export import export_predictor
 from session_risk.preprocessing.imputation import ImputationConfig
 
 _MODEL_PATH = Path("checkpoint/model.joblib")
+_SERVING_MODEL_FILENAME = "model.json"
 _PREDICTIONS_FILENAME = "predictions.csv"
 _METRICS_FILENAME = "metrics.json"
 
@@ -101,10 +103,12 @@ class TrainingResult:
         """Write the result artifacts into a staging directory and return relative paths."""
         metrics = json.dumps(self.metrics, indent=2, allow_nan=False) + "\n"
         model_path = self.save_checkpoint(output_dir)
+        export_predictor(self.model, output_dir / _SERVING_MODEL_FILENAME)
         self.predictions.to_csv(output_dir / _PREDICTIONS_FILENAME, index=False)
         (output_dir / _METRICS_FILENAME).write_text(metrics, encoding="utf-8")
         return {
             "model": model_path.relative_to(output_dir).as_posix(),
+            "serving_model": _SERVING_MODEL_FILENAME,
             "predictions": _PREDICTIONS_FILENAME,
             "metrics": _METRICS_FILENAME,
         }

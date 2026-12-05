@@ -7,9 +7,12 @@ from hashlib import sha256
 import pandas as pd
 import pytest
 from hamcrest import assert_that, equal_to, has_key, has_length, is_, not_
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_allclose, assert_array_equal
 from pandas.testing import assert_frame_equal
+from sklearn.preprocessing import FunctionTransformer
 
+from session_risk.inference import load_predictor
+from session_risk.inference.export import export_predictor
 from session_risk.training.data_models import (
     LogisticRegressionConfig,
     TrainingConfig,
@@ -17,8 +20,15 @@ from session_risk.training.data_models import (
 )
 
 
-@pytest.mark.parametrize("sensor_sample_counts", [False, True])
-def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_counts):
+@pytest.mark.parametrize(
+    ("sensor_sample_counts", "imputation_method"),
+    [(False, "zero"), (True, "zero"), (False, "median")],
+)
+def test_training_manifest_reproduces_saved_results(
+    tmp_path,
+    sensor_sample_counts,
+    imputation_method,
+):
     config_path = tmp_path / "training.toml"
     features_toml = (
         "[features]\nsensor_sample_counts = true\n" if sensor_sample_counts else ""
@@ -27,7 +37,8 @@ def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_coun
         "description = 'Fixture settings'\n"
         "[model]\nC = 0.5\nsolver = 'lbfgs'\nmax_iter = 50\n"
         "[cross_validation]\nfolds = 3\nseed = 13\n"
-        f"[evaluation]\nthreshold = 0.7\n{features_toml}",
+        f"[evaluation]\nthreshold = 0.7\n{features_toml}"
+        f"[imputation]\nmethod = '{imputation_method}'\n",
         encoding="utf-8",
     )
     sessions = pd.DataFrame(
@@ -121,3 +132,15 @@ def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_coun
         checkpoint.decision_function(raw_sessions),
         rerun.model.decision_function(raw_sessions),
     )
+    assert_that(manifest["manifest"]["serving_model"], equal_to("model.json"))
+    predictor = load_predictor(original / manifest["manifest"]["serving_model"])
+    assert_allclose(
+        [predictor.predict(row) for row in raw_sessions.to_dict("records")],
+        checkpoint.decision_function(raw_sessions),
+        atol=1e-12,
+        rtol=0,
+    )
+
+    checkpoint.steps.insert(-1, ("unexpected", FunctionTransformer()))
+    with pytest.raises(ValueError, match="model steps"):
+        export_predictor(checkpoint, original / "unsupported.json")
