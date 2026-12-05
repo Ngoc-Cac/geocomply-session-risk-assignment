@@ -2,13 +2,13 @@ import pandas as pd
 from sklearn.pipeline import Pipeline
 
 from session_risk.preprocessing import cluster_columns as cluster_input_columns
-from session_risk.preprocessing.imputation_selection import (
+
+from .data_models import TrainingConfig, TrainingResult
+from .imputation import (
     fit_with_imputation_selection,
     reconstruction_metrics,
     summarize_imputation,
 )
-
-from .data_models import TrainingConfig, TrainingResult
 from .model import build_pipeline, model_inputs
 from .train_utils import (
     account_grouped_splits,

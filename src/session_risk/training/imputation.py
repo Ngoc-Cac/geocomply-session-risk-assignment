@@ -6,7 +6,7 @@ from sklearn.model_selection import GridSearchCV, StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .imputation import ImputationConfig
+from session_risk.preprocessing.imputation import ImputationConfig
 
 
 def fit_with_imputation_selection(
