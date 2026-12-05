@@ -1,6 +1,6 @@
 import json
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import ClassVar
@@ -8,6 +8,8 @@ from typing import ClassVar
 import joblib
 import pandas as pd
 from sklearn.pipeline import Pipeline
+
+from session_risk.preprocessing.imputation import ImputationConfig
 
 _MODEL_PATH = Path("checkpoint/model.joblib")
 _PREDICTIONS_FILENAME = "predictions.csv"
@@ -51,7 +53,8 @@ class TrainingConfig:
     model: LogisticRegressionConfig
     cross_validation: CrossValidationConfig
     evaluation: EvaluationConfig
-    features: FeatureConfig = FeatureConfig()
+    features: FeatureConfig = field(default_factory=FeatureConfig)
+    imputation: ImputationConfig = field(default_factory=ImputationConfig)
 
     @staticmethod
     def load_config(path: Path) -> TrainingConfig:
@@ -69,11 +72,21 @@ class TrainingConfig:
         if kind != LogisticRegressionConfig.kind:
             raise ValueError(f"Unsupported model kind: {kind!r}")
         try:
+            imputation = settings.get("imputation", {})
+            if not isinstance(imputation, dict):
+                raise TypeError("imputation must be a TOML table")
+            imputation = imputation.copy()
+            if "candidate_clusters" in imputation:
+                candidates = imputation["candidate_clusters"]
+                if not isinstance(candidates, list):
+                    raise TypeError("imputation.candidate_clusters must be an array")
+                imputation["candidate_clusters"] = tuple(candidates)
             return TrainingConfig(
                 model=LogisticRegressionConfig(**model),
                 cross_validation=CrossValidationConfig(**settings["cross_validation"]),
                 evaluation=EvaluationConfig(**settings["evaluation"]),
                 features=FeatureConfig(**settings.get("features", {})),
+                imputation=ImputationConfig(**imputation),
             )
         except TypeError as error:
             raise ValueError(f"Invalid training config: {error}") from error

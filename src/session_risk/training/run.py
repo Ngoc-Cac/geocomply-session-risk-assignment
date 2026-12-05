@@ -1,8 +1,24 @@
 import pandas as pd
+from sklearn.pipeline import Pipeline
+
+from session_risk.preprocessing.imputation_selection import (
+    fit_with_imputation_selection,
+    reconstruction_metrics,
+    summarize_imputation,
+)
 
 from .data_models import TrainingConfig, TrainingResult
 from .model import build_pipeline, model_inputs
-from .train_utils import cross_validated_predictions, evaluate_predictions
+from .train_utils import (
+    account_grouped_splits,
+    evaluate_predictions,
+    predictions_from_folds,
+)
+
+_CLUSTER_INPUTS = (
+    "handshake_ms", "step_ratio", "retry_count", "sensor_avg_var", "sensor_count",
+    "permission_count", "utc_hour_cos", "utc_hour_sin",
+)
 
 
 def run_training(sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResult:
@@ -13,23 +29,47 @@ def run_training(sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResu
 
     sessions = sessions.assign(label=labels)
     model_config = config.model
+    split = config.cross_validation
     pipeline = build_pipeline(
         C=model_config.C,
         solver=model_config.solver,
         max_iter=model_config.max_iter,
         sensor_sample_counts=config.features.sensor_sample_counts,
+        imputation_method=config.imputation.method,
+        cluster_columns=_CLUSTER_INPUTS,
+        seed=split.seed,
     )
-    split = config.cross_validation
+    return fit_and_evaluate(pipeline, sessions, config)
 
-    predictions = cross_validated_predictions(
-        pipeline,
-        sessions,
-        folds=split.folds,
-        seed=split.seed
-    )
-    metrics = evaluate_predictions(
-        predictions,
-        threshold=config.evaluation.threshold
-    )
-    pipeline.fit(model_inputs(sessions), labels)
-    return TrainingResult(pipeline, predictions, metrics)
+
+def fit_and_evaluate(pipeline: Pipeline, sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResult:
+    """Evaluate the outer holdouts, then use the same fitting operation on all rows."""
+    split = config.cross_validation
+    imputation_folds = []
+
+    def fit(training: pd.DataFrame) -> tuple[Pipeline, dict]:
+        return fit_with_imputation_selection(
+            pipeline,
+            model_inputs(training),
+            training["label"],
+            accounts=training["account_id"],
+            config=config.imputation,
+            seed=split.seed,
+        )
+
+    def fitted_folds():
+        splits = account_grouped_splits(sessions, folds=split.folds, seed=split.seed)
+        for fold, (train, held_out) in enumerate(splits, start=1):
+            model, selection = fit(sessions.iloc[train])
+            imputation_folds.append({
+                "fold": fold,
+                **selection,
+                **reconstruction_metrics(model, model_inputs(sessions.iloc[held_out])),
+            })
+            yield held_out, model
+
+    predictions = predictions_from_folds(sessions, fitted_folds())
+    metrics = evaluate_predictions(predictions, threshold=config.evaluation.threshold)
+    model, final_selection = fit(sessions)
+    metrics["imputation"] = summarize_imputation(config.imputation.method, imputation_folds, final_selection)
+    return TrainingResult(model, predictions, metrics)
