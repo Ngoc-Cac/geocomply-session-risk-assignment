@@ -35,45 +35,56 @@ def run_training(sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResu
         cluster_columns=cluster_input_columns(),
         seed=split.seed,
     )
-    return fit_and_evaluate(pipeline, sessions, config)
+    return _fit_and_evaluate(pipeline, sessions, config)
 
 
-def fit_and_evaluate(
+def _fit_and_evaluate(
     pipeline: Pipeline, sessions: pd.DataFrame, config: TrainingConfig
 ) -> TrainingResult:
     """Evaluate the outer holdouts, then use the same fitting operation on all rows."""
     split = config.cross_validation
     imputation_folds = []
+    fitted_folds = []
 
-    def fit(training: pd.DataFrame) -> tuple[Pipeline, dict]:
-        return fit_with_imputation_selection(
-            pipeline,
-            model_inputs(training),
-            training["label"],
-            accounts=training["account_id"],
-            config=config.imputation,
-            seed=split.seed,
+    for fold, (train, held_out) in enumerate(
+        account_grouped_splits(sessions, folds=split.folds, seed=split.seed),
+        start=1,
+    ):
+        model, selection = _fit_with_selection(
+            pipeline, sessions.iloc[train], config, seed=split.seed
         )
+        imputation_folds.append(
+            {
+                "fold": fold,
+                **selection,
+                **reconstruction_metrics(model, model_inputs(sessions.iloc[held_out])),
+            }
+        )
+        fitted_folds.append((held_out, model))
 
-    def fitted_folds():
-        splits = account_grouped_splits(sessions, folds=split.folds, seed=split.seed)
-        for fold, (train, held_out) in enumerate(splits, start=1):
-            model, selection = fit(sessions.iloc[train])
-            imputation_folds.append(
-                {
-                    "fold": fold,
-                    **selection,
-                    **reconstruction_metrics(
-                        model, model_inputs(sessions.iloc[held_out])
-                    ),
-                }
-            )
-            yield held_out, model
-
-    predictions = predictions_from_folds(sessions, fitted_folds())
+    predictions = predictions_from_folds(sessions, fitted_folds)
     metrics = evaluate_predictions(predictions, threshold=config.evaluation.threshold)
-    model, final_selection = fit(sessions)
+    model, final_selection = _fit_with_selection(
+        pipeline, sessions, config, seed=split.seed
+    )
     metrics["imputation"] = summarize_imputation(
         config.imputation.method, imputation_folds, final_selection
     )
     return TrainingResult(model, predictions, metrics)
+
+
+def _fit_with_selection(
+    pipeline: Pipeline,
+    training: pd.DataFrame,
+    config: TrainingConfig,
+    *,
+    seed: int,
+) -> tuple[Pipeline, dict]:
+    return fit_with_imputation_selection(
+        pipeline,
+        model_inputs(training),
+        training["label"],
+        accounts=training["account_id"],
+        config=config.imputation,
+        seed=seed,
+    )
