@@ -1,8 +1,9 @@
 import numpy as np
 import pandas as pd
 import pytest
-from hamcrest import assert_that, equal_to, has_item
+from hamcrest import assert_that, equal_to, has_item, instance_of, is_
 from numpy.testing import assert_allclose
+from sklearn.preprocessing import StandardScaler
 
 from session_risk import preprocessing
 from session_risk.features.sensors import SENSOR_SAMPLE_COUNT_COLUMNS
@@ -149,3 +150,27 @@ def test_cluster_columns_are_base_predictors_without_consistency():
             )
         ),
     )
+
+
+def test_builds_consistency_branch_from_imputation_method(training_features):
+    zero = build_preprocessor().fit(training_features)
+    median = build_preprocessor(imputation_method="median").fit(training_features)
+    kmeans = build_preprocessor(imputation_method="kmeans").fit(training_features)
+
+    zero_imputer = zero.named_transformers_["consistency"].named_steps["simpleimputer"]
+    median_imputer = median.named_transformers_["consistency"].named_steps[
+        "simpleimputer"
+    ]
+    assert_that(zero_imputer.strategy, equal_to("constant"))
+    assert_that(zero_imputer.fill_value, equal_to(0))
+    assert_that(median_imputer.strategy, equal_to("median"))
+    assert_that(kmeans.named_transformers_["consistency"], instance_of(StandardScaler))
+
+
+def test_kmeans_preprocessing_keeps_frame_output_for_post_imputer(training_features):
+    preprocessor = build_preprocessor(imputation_method="kmeans").fit(training_features)
+
+    transformed = preprocessor.transform(training_features)
+
+    assert_that(isinstance(transformed, pd.DataFrame), is_(True))
+    assert_that("sensor_consistency" in transformed.columns, is_(True))

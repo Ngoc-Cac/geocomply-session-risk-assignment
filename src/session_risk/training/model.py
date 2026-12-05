@@ -6,7 +6,7 @@ from sklearn.preprocessing import FunctionTransformer
 
 from session_risk.features import extract_features
 from session_risk.preprocessing import build_preprocessor
-from session_risk.preprocessing.imputation import build_imputer
+from session_risk.preprocessing.imputation import build_post_imputer
 
 
 def model_inputs(sessions: pd.DataFrame) -> pd.DataFrame:
@@ -28,9 +28,11 @@ def build_pipeline(
     feat_extractor = FunctionTransformer(
         extract_features, kw_args={"use_sensor_type_counts": sensor_sample_counts}
     )
-    preprocessing = build_preprocessor(sensor_sample_counts=sensor_sample_counts)
-    imputer = build_imputer(
-        preprocessing,
+    preprocessing = build_preprocessor(
+        sensor_sample_counts=sensor_sample_counts,
+        imputation_method=imputation_method,
+    )
+    imputer = build_post_imputer(
         method=imputation_method,
         cluster_columns=cluster_columns,
         n_clusters=n_clusters,

@@ -3,11 +3,7 @@ from dataclasses import dataclass
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.cluster import KMeans
-from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import StandardScaler
 from sklearn.utils.validation import check_is_fitted
-
-from ._sensor_consistency import build_consistency_transformer
 
 
 @dataclass(frozen=True)
@@ -35,27 +31,19 @@ class ImputationConfig:
             )
 
 
-def build_imputer(
-    preprocessing: ColumnTransformer,
+def build_post_imputer(
     *,
     method: str,
     cluster_columns: tuple[str, ...],
     n_clusters: int,
     seed: int,
 ) -> KMeansImputer | None:
-    """Configure consistency handling and return any post-scaling imputer."""
-    if method == "median":
-        preprocessing.set_params(
-            consistency=build_consistency_transformer(strategy="median")
-        )
-    elif method == "kmeans":
-        if not cluster_columns:
-            raise ValueError("K-means imputation requires clustering columns")
-        preprocessing.set_params(consistency=StandardScaler()).set_output(
-            transform="pandas"
-        )
-        return KMeansImputer(cluster_columns, n_clusters, seed)
-    return None
+    """Return the imputer that runs after preprocessing, if the method needs one."""
+    if method != "kmeans":
+        return None
+    if not cluster_columns:
+        raise ValueError("K-means imputation requires clustering columns")
+    return KMeansImputer(cluster_columns, n_clusters, seed)
 
 
 class KMeansImputer(TransformerMixin, BaseEstimator):
