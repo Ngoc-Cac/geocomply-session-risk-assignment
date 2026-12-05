@@ -5,7 +5,6 @@ description = "Risk scoring for session streams"
 requires-python = ">=3.14"
 dependencies = [
     "joblib",
-    "matplotlib",
     "numpy",
     "pandas",
     "scikit-learn",
@@ -19,6 +18,7 @@ analysis = [
     "ipykernel",
     "ipython",
     "ipywidgets",
+    "matplotlib",
 ]
 dev = [
     "pyhamcrest",

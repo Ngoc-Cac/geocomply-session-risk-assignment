@@ -1020,7 +1020,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "joblib" },
-    { name = "matplotlib" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "scikit-learn" },
@@ -1031,6 +1030,7 @@ analysis = [
     { name = "ipykernel" },
     { name = "ipython" },
     { name = "ipywidgets" },
+    { name = "matplotlib" },
 ]
 dev = [
     { name = "pyhamcrest" },
@@ -1042,7 +1042,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "joblib" },
-    { name = "matplotlib" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "scikit-learn" },
@@ -1053,6 +1052,7 @@ analysis = [
     { name = "ipykernel" },
     { name = "ipython" },
     { name = "ipywidgets" },
+    { name = "matplotlib" },
 ]
 dev = [
     { name = "pyhamcrest" },
