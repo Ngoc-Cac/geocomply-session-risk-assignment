@@ -20,7 +20,9 @@ from session_risk.training.data_models import (
 @pytest.mark.parametrize("sensor_sample_counts", [False, True])
 def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_counts):
     config_path = tmp_path / "training.toml"
-    features_toml = "[features]\nsensor_sample_counts = true\n" if sensor_sample_counts else ""
+    features_toml = (
+        "[features]\nsensor_sample_counts = true\n" if sensor_sample_counts else ""
+    )
     config_path.write_text(
         "description = 'Fixture settings'\n"
         "[model]\nC = 0.5\nsolver = 'lbfgs'\nmax_iter = 50\n"
@@ -34,7 +36,9 @@ def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_coun
             "account_id": account,
             "event_ts": f"2026-09-01T0{label}:00:00Z",
             "handshake_ms": 5 + label,
-            "sensor_consistency": "" if account == "01" and label == 0 else 0.8 - 0.5 * label,
+            "sensor_consistency": ""
+            if account == "01" and label == 0
+            else 0.8 - 0.5 * label,
             "retry_count": label,
             "sensor_payload": json.dumps({"gyro": {"var": 0.5, "n": 20 - 12 * label}}),
             "granted_permissions": "camera",
@@ -53,8 +57,15 @@ def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_coun
     for config, output_dir in ((config_path, original), (manifest_path, reproduced)):
         subprocess.run(
             [
-                sys.executable, "-m", "session_risk._cli.main", "train", str(source),
-                "--config", str(config), "--output-dir", str(output_dir),
+                sys.executable,
+                "-m",
+                "session_risk._cli.main",
+                "train",
+                str(source),
+                "--config",
+                str(config),
+                "--output-dir",
+                str(output_dir),
             ],
             check=True,
             capture_output=True,
@@ -62,17 +73,25 @@ def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_coun
         )
 
     config = TrainingConfig.load_config(config_path)
-    assert_that(config.model, equal_to(LogisticRegressionConfig(C=0.5, solver="lbfgs", max_iter=50)))
+    assert_that(
+        config.model,
+        equal_to(LogisticRegressionConfig(C=0.5, solver="lbfgs", max_iter=50)),
+    )
     assert_that(config.features.sensor_sample_counts, is_(sensor_sample_counts))
     assert_that(TrainingConfig.load_config(manifest_path), equal_to(config))
     manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
     assert_that(manifest["model"]["kind"], equal_to("logistic_regression"))
-    assert_that(manifest["manifest"]["training_csv_sha256"], equal_to(sha256(source.read_bytes()).hexdigest()))
+    assert_that(
+        manifest["manifest"]["training_csv_sha256"],
+        equal_to(sha256(source.read_bytes()).hexdigest()),
+    )
     assert_that(manifest["manifest"]["model"], equal_to("checkpoint/model.joblib"))
     assert_that((original / "model.joblib").exists(), is_(False))
     assert_that((original / manifest["manifest"]["model"]).is_file(), is_(True))
     assert_that((original / manifest["manifest"]["predictions"]).is_file(), is_(True))
-    persisted_metrics = json.loads((original / manifest["manifest"]["metrics"]).read_text())
+    persisted_metrics = json.loads(
+        (original / manifest["manifest"]["metrics"]).read_text()
+    )
     assert_that(persisted_metrics, not_(has_key("config")))
     assert_that(persisted_metrics, not_(has_key("training_csv_sha256")))
     assert_that(persisted_metrics["folds"], has_length(3))
@@ -83,11 +102,19 @@ def test_training_manifest_reproduces_saved_results(tmp_path, sensor_sample_coun
     assert_that(result.metrics, equal_to(persisted_metrics))
     assert_that(rerun.metrics, equal_to(persisted_metrics))
     assert_frame_equal(result.predictions, rerun.predictions, check_exact=True)
-    assert_that(result.predictions["session_id"].tolist(), equal_to(sessions["session_id"].tolist()))
-    assert_that(result.predictions["account_id"].tolist(), equal_to(sessions["account_id"].tolist()))
+    assert_that(
+        result.predictions["session_id"].tolist(),
+        equal_to(sessions["session_id"].tolist()),
+    )
+    assert_that(
+        result.predictions["account_id"].tolist(),
+        equal_to(sessions["account_id"].tolist()),
+    )
     raw_sessions = sessions.drop(columns="label")
     checkpoint = TrainingResult.load_checkpoint(original)
-    feature_names = checkpoint.named_steps["preprocessing"].get_feature_names_out().tolist()
+    feature_names = (
+        checkpoint.named_steps["preprocessing"].get_feature_names_out().tolist()
+    )
     assert_that(feature_names, has_length(17 if sensor_sample_counts else 9))
     assert_that("gyro_count" in feature_names, is_(sensor_sample_counts))
     assert_array_equal(

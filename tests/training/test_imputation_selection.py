@@ -23,7 +23,9 @@ def test_kmeans_selection_uses_only_outer_training_accounts(monkeypatch, tmp_pat
             "account_id": account,
             "event_ts": f"2026-09-01T0{label}:00:00Z",
             "handshake_ms": 10 + account + label * 20,
-            "sensor_consistency": "" if account == 0 and label == 0 else 0.9 - label * 0.6,
+            "sensor_consistency": ""
+            if account == 0 and label == 0
+            else 0.9 - label * 0.6,
             "retry_count": label,
             "sensor_payload": json.dumps({"gyro": {"var": 1 + account / 10}}),
             "granted_permissions": "camera",
@@ -37,7 +39,9 @@ def test_kmeans_selection_uses_only_outer_training_accounts(monkeypatch, tmp_pat
         model=LogisticRegressionConfig(C=1.0, solver="lbfgs", max_iter=100),
         cross_validation=CrossValidationConfig(folds=2, seed=42),
         evaluation=EvaluationConfig(threshold=0.5),
-        imputation=ImputationConfig(method="kmeans", candidate_clusters=(3, 2), selection_folds=2),
+        imputation=ImputationConfig(
+            method="kmeans", candidate_clusters=(3, 2), selection_folds=2
+        ),
     )
     original_split = StratifiedGroupKFold.split
     split_accounts = []
@@ -55,7 +59,9 @@ def test_kmeans_selection_uses_only_outer_training_accounts(monkeypatch, tmp_pat
         all_accounts - set(held_out["account_id"])
         for _, held_out in result.predictions.groupby("fold")
     ]
-    assert_that(split_accounts, equal_to([all_accounts, *expected_scopes, all_accounts]))
+    assert_that(
+        split_accounts, equal_to([all_accounts, *expected_scopes, all_accounts])
+    )
     imputation = result.metrics["imputation"]
     assert_that(imputation["reconstruction_observed"], equal_to(15))
     for selection in [*imputation["folds"], imputation["final"]]:

@@ -26,8 +26,7 @@ def build_pipeline(
 ) -> Pipeline:
     """Build an unfitted logistic regression pipeline for raw session rows."""
     feat_extractor = FunctionTransformer(
-        extract_features,
-        kw_args={"use_sensor_type_counts": sensor_sample_counts}
+        extract_features, kw_args={"use_sensor_type_counts": sensor_sample_counts}
     )
     preprocessing = build_preprocessor(sensor_sample_counts=sensor_sample_counts)
     imputer = build_imputer(

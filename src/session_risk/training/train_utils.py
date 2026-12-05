@@ -32,9 +32,15 @@ def _classification_metrics(predictions: pd.DataFrame, threshold: float) -> dict
         "accounts": int(predictions["account_id"].nunique()),
         "positives": positives,
         "ap": float(average_precision_score(actual, scores)) if positives else None,
-        "confusion_matrix": confusion_matrix(actual, classified, labels=[0, 1]).tolist(),
+        "confusion_matrix": confusion_matrix(
+            actual, classified, labels=[0, 1]
+        ).tolist(),
         "classification_report": classification_report(
-            actual, classified, labels=[0, 1], output_dict=True, zero_division=0,
+            actual,
+            classified,
+            labels=[0, 1],
+            output_dict=True,
+            zero_division=0,
         ),
     }
 
@@ -42,7 +48,10 @@ def _classification_metrics(predictions: pd.DataFrame, threshold: float) -> dict
 def evaluate_predictions(predictions: pd.DataFrame, *, threshold: float) -> dict:
     """Summarize held-out predictions per fold and pooled across folds."""
     folds = [
-        {"fold": int(cast(SupportsInt, fold)), **_classification_metrics(held_out, threshold)}
+        {
+            "fold": int(cast(SupportsInt, fold)),
+            **_classification_metrics(held_out, threshold),
+        }
         for fold, held_out in predictions.groupby("fold", sort=True)
     ]
     fold_ap = [fold["ap"] for fold in folds if fold["ap"] is not None]
@@ -60,7 +69,8 @@ def account_grouped_splits(sessions: pd.DataFrame, *, folds: int, seed: int):
 
 
 def predictions_from_folds(
-    sessions: pd.DataFrame, fitted_folds: Iterable[tuple[np.ndarray, _ProbabilityModel]],
+    sessions: pd.DataFrame,
+    fitted_folds: Iterable[tuple[np.ndarray, _ProbabilityModel]],
 ) -> pd.DataFrame:
     """Score each held-out fold and return predictions in input row order."""
     rows = model_inputs(sessions)
@@ -76,7 +86,11 @@ def predictions_from_folds(
 
 
 def cross_validated_predictions(
-    estimator: BaseEstimator, sessions: pd.DataFrame, *, folds: int, seed: int,
+    estimator: BaseEstimator,
+    sessions: pd.DataFrame,
+    *,
+    folds: int,
+    seed: int,
 ) -> pd.DataFrame:
     """Fit the same estimator for each account-grouped fold and score its holdout."""
     rows = model_inputs(sessions)

@@ -19,7 +19,9 @@ class RankedFixtureClassifier(ClassifierMixin, BaseEstimator):
         return self
 
     def predict_proba(self, rows):
-        assert_that(self.training_accounts_.isdisjoint(rows["fixture_account"]), is_(True))
+        assert_that(
+            self.training_accounts_.isdisjoint(rows["fixture_account"]), is_(True)
+        )
         scores = rows["fixture_score"].to_numpy()
         return np.column_stack((1 - scores, scores))
 
@@ -48,15 +50,21 @@ def sessions():
 
 
 def test_reports_one_held_out_prediction_per_session(sessions):
-    predictions = cross_validated_predictions(RankedFixtureClassifier(), sessions, folds=5, seed=42)
+    predictions = cross_validated_predictions(
+        RankedFixtureClassifier(), sessions, folds=5, seed=42
+    )
 
     assert_that(
         predictions.columns.tolist(),
         equal_to(["session_id", "account_id", "event_ts", "label", "fold", "score"]),
     )
-    assert_that(predictions["session_id"].tolist(), equal_to(sessions["session_id"].tolist()))
+    assert_that(
+        predictions["session_id"].tolist(), equal_to(sessions["session_id"].tolist())
+    )
     assert_that(sorted(predictions["fold"].unique()), equal_to([1, 2, 3, 4, 5]))
-    assert_that(predictions.groupby("account_id")["fold"].nunique().tolist(), equal_to([1] * 10))
+    assert_that(
+        predictions.groupby("account_id")["fold"].nunique().tolist(), equal_to([1] * 10)
+    )
     assert_allclose(predictions["score"], sessions["fixture_score"])
 
     metrics = evaluate_predictions(predictions, threshold=0.85)
@@ -64,8 +72,13 @@ def test_reports_one_held_out_prediction_per_session(sessions):
     assert_that([fold["fold"] for fold in metrics["folds"]], equal_to([1, 2, 3, 4, 5]))
     assert_allclose([fold["ap"] for fold in metrics["folds"]], 5 / 6)
     assert_that(metrics["overall"]["confusion_matrix"], equal_to([[10, 10], [10, 10]]))
-    assert_that(metrics["overall"]["classification_report"]["1"]["recall"], equal_to(0.5))
-    assert_that(metrics["overall"]["classification_report"]["weighted avg"]["f1-score"], equal_to(0.5))
+    assert_that(
+        metrics["overall"]["classification_report"]["1"]["recall"], equal_to(0.5)
+    )
+    assert_that(
+        metrics["overall"]["classification_report"]["weighted avg"]["f1-score"],
+        equal_to(0.5),
+    )
 
 
 def test_marks_fold_ap_unavailable_when_there_are_no_positives(sessions):

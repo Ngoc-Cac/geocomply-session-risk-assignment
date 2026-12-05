@@ -55,33 +55,39 @@ def test_extracts_baseline_features_from_raw_sessions():
 
 
 def test_extracts_known_sensor_sample_counts_without_excluding_unknown_sensors_from_aggregates():
-    rows = pd.DataFrame({
-        "handshake_ms": [10, 20],
-        "sensor_consistency": [0.6, 0.5],
-        "retry_count": [0, 1],
-        "sensor_payload": [
-            (
-                '{"accel":{"var":1,"n":5},"gyro":{"var":2,"n":10},'
-                '"gps":{"var":3,"n":7},"temperature":{"var":4,"n":11}}'
-            ),
-            '{"rot":{"var":0.5,"n":12}}',
-        ],
-        "granted_permissions": ["camera", ""],
-        "step_ratio": [0.001, 0.005],
-        "event_ts": ["2026-09-06T00:00:00Z", "2026-09-06T12:00:00Z"],
-    }, index=[4, 7])
+    rows = pd.DataFrame(
+        {
+            "handshake_ms": [10, 20],
+            "sensor_consistency": [0.6, 0.5],
+            "retry_count": [0, 1],
+            "sensor_payload": [
+                (
+                    '{"accel":{"var":1,"n":5},"gyro":{"var":2,"n":10},'
+                    '"gps":{"var":3,"n":7},"temperature":{"var":4,"n":11}}'
+                ),
+                '{"rot":{"var":0.5,"n":12}}',
+            ],
+            "granted_permissions": ["camera", ""],
+            "step_ratio": [0.001, 0.005],
+            "event_ts": ["2026-09-06T00:00:00Z", "2026-09-06T12:00:00Z"],
+        },
+        index=[4, 7],
+    )
     baseline = extract_features(rows)
     features = extract_features(rows, use_sensor_type_counts=True)
-    expected_counts = pd.DataFrame({
-        "accel_count": [5, 0],
-        "baro_count": [0, 0],
-        "grav_count": [0, 0],
-        "gyro_count": [10, 0],
-        "light_count": [0, 0],
-        "mag_count": [0, 0],
-        "prox_count": [0, 0],
-        "rot_count": [0, 12],
-    }, index=rows.index)
+    expected_counts = pd.DataFrame(
+        {
+            "accel_count": [5, 0],
+            "baro_count": [0, 0],
+            "grav_count": [0, 0],
+            "gyro_count": [10, 0],
+            "light_count": [0, 0],
+            "mag_count": [0, 0],
+            "prox_count": [0, 0],
+            "rot_count": [0, 12],
+        },
+        index=rows.index,
+    )
 
     assert_frame_equal(features, pd.concat([baseline, expected_counts], axis=1))
     assert_that(features["sensor_count"].tolist(), equal_to([4, 1]))

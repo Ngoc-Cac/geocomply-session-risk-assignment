@@ -26,7 +26,8 @@ def build_preprocessor(*, sensor_sample_counts: bool = False) -> ColumnTransform
         [
             group.build_group()
             for group in groups
-            if sensor_sample_counts or not getattr(group, "REQUIRES_SENSOR_SAMPLE_COUNTS", False)
+            if sensor_sample_counts
+            or not getattr(group, "REQUIRES_SENSOR_SAMPLE_COUNTS", False)
         ],
         verbose_feature_names_out=False,
     )

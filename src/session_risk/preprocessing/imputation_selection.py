@@ -24,33 +24,42 @@ def fit_with_imputation_selection(
 
     candidates = sorted(config.candidate_clusters)
     if len(candidates) == 1:
-        model = clone(pipeline).set_params(imputer__n_clusters=candidates[0]).fit(rows, labels)
+        model = (
+            clone(pipeline)
+            .set_params(imputer__n_clusters=candidates[0])
+            .fit(rows, labels)
+        )
         return model, {"selected_clusters": candidates[0], "candidate_mean_ap": {}}
 
     if accounts.nunique() < config.selection_folds:
         raise ValueError("Not enough training accounts for imputation.selection_folds")
-    splitter = StratifiedGroupKFold(n_splits=config.selection_folds, shuffle=True, random_state=seed)
+    splitter = StratifiedGroupKFold(
+        n_splits=config.selection_folds, shuffle=True, random_state=seed
+    )
     splits = [
         (train, held_out)
         for train, held_out in splitter.split(rows, labels, groups=accounts)
         if labels.iloc[held_out].eq(1).any()
     ]
     if not splits:
-        raise ValueError("No inner holdout has positive labels for imputation selection")
+        raise ValueError(
+            "No inner holdout has positive labels for imputation selection"
+        )
 
     # GridSearchCV breaks ties by candidate order, so the smaller k wins.
     search = GridSearchCV(
-        pipeline, {"imputer__n_clusters": candidates},
-        scoring="average_precision", cv=splits, error_score="raise",
+        pipeline,
+        {"imputer__n_clusters": candidates},
+        scoring="average_precision",
+        cv=splits,
+        error_score="raise",
     ).fit(rows, labels)
     return search.best_estimator_, {
         "selected_clusters": search.best_params_["imputer__n_clusters"],
         "candidate_mean_ap": {
             str(k): float(score)
             for k, score in zip(
-                candidates,
-                search.cv_results_["mean_test_score"],
-                strict=True
+                candidates, search.cv_results_["mean_test_score"], strict=True
             )
         },
     }
@@ -68,7 +77,11 @@ def reconstruction_metrics(model: Pipeline, held_out: pd.DataFrame) -> dict:
     preprocessor = model.named_steps["preprocessing"]
     column = preprocessor.get_feature_names_out().tolist().index("sensor_consistency")
     branch = preprocessor.named_transformers_["consistency"]
-    scaler = branch if isinstance(branch, StandardScaler) else branch.named_steps["standardscaler"]
+    scaler = (
+        branch
+        if isinstance(branch, StandardScaler)
+        else branch.named_steps["standardscaler"]
+    )
     fills = scaler.inverse_transform(transformed[:, [column]]).ravel()
     return {
         "reconstruction_observed": len(fills),
@@ -81,7 +94,8 @@ def summarize_imputation(method: str, folds: list[dict], final_selection: dict) 
     observed = sum(fold["reconstruction_observed"] for fold in folds)
     error = sum(
         fold["reconstruction_mae"] * fold["reconstruction_observed"]
-        for fold in folds if fold["reconstruction_mae"] is not None
+        for fold in folds
+        if fold["reconstruction_mae"] is not None
     )
     return {
         "method": method,

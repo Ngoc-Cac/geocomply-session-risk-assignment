@@ -16,8 +16,14 @@ from .train_utils import (
 )
 
 _CLUSTER_INPUTS = (
-    "handshake_ms", "step_ratio", "retry_count", "sensor_avg_var", "sensor_count",
-    "permission_count", "utc_hour_cos", "utc_hour_sin",
+    "handshake_ms",
+    "step_ratio",
+    "retry_count",
+    "sensor_avg_var",
+    "sensor_count",
+    "permission_count",
+    "utc_hour_cos",
+    "utc_hour_sin",
 )
 
 
@@ -42,7 +48,9 @@ def run_training(sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResu
     return fit_and_evaluate(pipeline, sessions, config)
 
 
-def fit_and_evaluate(pipeline: Pipeline, sessions: pd.DataFrame, config: TrainingConfig) -> TrainingResult:
+def fit_and_evaluate(
+    pipeline: Pipeline, sessions: pd.DataFrame, config: TrainingConfig
+) -> TrainingResult:
     """Evaluate the outer holdouts, then use the same fitting operation on all rows."""
     split = config.cross_validation
     imputation_folds = []
@@ -61,15 +69,21 @@ def fit_and_evaluate(pipeline: Pipeline, sessions: pd.DataFrame, config: Trainin
         splits = account_grouped_splits(sessions, folds=split.folds, seed=split.seed)
         for fold, (train, held_out) in enumerate(splits, start=1):
             model, selection = fit(sessions.iloc[train])
-            imputation_folds.append({
-                "fold": fold,
-                **selection,
-                **reconstruction_metrics(model, model_inputs(sessions.iloc[held_out])),
-            })
+            imputation_folds.append(
+                {
+                    "fold": fold,
+                    **selection,
+                    **reconstruction_metrics(
+                        model, model_inputs(sessions.iloc[held_out])
+                    ),
+                }
+            )
             yield held_out, model
 
     predictions = predictions_from_folds(sessions, fitted_folds())
     metrics = evaluate_predictions(predictions, threshold=config.evaluation.threshold)
     model, final_selection = fit(sessions)
-    metrics["imputation"] = summarize_imputation(config.imputation.method, imputation_folds, final_selection)
+    metrics["imputation"] = summarize_imputation(
+        config.imputation.method, imputation_folds, final_selection
+    )
     return TrainingResult(model, predictions, metrics)

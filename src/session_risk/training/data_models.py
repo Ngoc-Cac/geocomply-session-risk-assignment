@@ -64,8 +64,7 @@ class TrainingConfig:
         required = {"model", "cross_validation", "evaluation"}
         if not all(isinstance(settings.get(name), dict) for name in required):
             raise ValueError(
-                "Training config requires [model], [cross_validation], and "
-                "[evaluation]"
+                "Training config requires [model], [cross_validation], and [evaluation]"
             )
         model = settings["model"].copy()
         kind = model.pop("kind", LogisticRegressionConfig.kind)
@@ -132,10 +131,14 @@ class TrainingResult:
     @staticmethod
     def load(output_dir: Path) -> TrainingResult:
         """Load the fitted pipeline, held-out predictions, and metrics of a trusted run."""
-        metrics = json.loads((output_dir / _METRICS_FILENAME).read_text(encoding="utf-8"))
+        metrics = json.loads(
+            (output_dir / _METRICS_FILENAME).read_text(encoding="utf-8")
+        )
         predictions = pd.read_csv(
             output_dir / _PREDICTIONS_FILENAME,
             dtype={"session_id": str, "account_id": str, "event_ts": str},
             keep_default_na=False,
         )
-        return TrainingResult(TrainingResult.load_checkpoint(output_dir), predictions, metrics)
+        return TrainingResult(
+            TrainingResult.load_checkpoint(output_dir), predictions, metrics
+        )

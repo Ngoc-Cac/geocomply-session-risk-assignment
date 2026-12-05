@@ -43,17 +43,19 @@ def test_transforms_shuffled_columns_using_training_statistics(training_features
 
     assert_that(
         preprocessor.get_feature_names_out().tolist(),
-        equal_to([
-            "handshake_ms",
-            "step_ratio",
-            "sensor_consistency",
-            "retry_count",
-            "sensor_avg_var",
-            "sensor_count",
-            "permission_count",
-            "utc_hour_cos",
-            "utc_hour_sin",
-        ]),
+        equal_to(
+            [
+                "handshake_ms",
+                "step_ratio",
+                "sensor_consistency",
+                "retry_count",
+                "sensor_avg_var",
+                "sensor_count",
+                "permission_count",
+                "utc_hour_cos",
+                "utc_hour_sin",
+            ]
+        ),
     )
     assert_allclose(
         preprocessor.transform(held_out_features),
@@ -67,7 +69,9 @@ def test_transforms_shuffled_columns_using_training_statistics(training_features
 
 def test_scales_sensor_consistency_before_imputing_missing_values(training_features):
     missing_row = training_features.iloc[[0]].assign(sensor_consistency=np.nan)
-    training_with_missing = pd.concat([training_features, missing_row], ignore_index=True)
+    training_with_missing = pd.concat(
+        [training_features, missing_row], ignore_index=True
+    )
     held_out_features = training_features.assign(sensor_consistency=[np.nan, 0.0])
 
     preprocessor = build_preprocessor().fit(training_with_missing)
@@ -79,7 +83,9 @@ def test_scales_sensor_consistency_before_imputing_missing_values(training_featu
     assert_allclose(transformed["sensor_consistency"], [0.0, -2.0])
 
 
-def test_discovers_new_group_in_its_declared_order(training_features, tmp_path, monkeypatch):
+def test_discovers_new_group_in_its_declared_order(
+    training_features, tmp_path, monkeypatch
+):
     (tmp_path / "_test_extra_group.py").write_text(
         "from sklearn.preprocessing import StandardScaler\n\n"
         "GROUP_ORDER = 15\n\n"
@@ -87,7 +93,9 @@ def test_discovers_new_group_in_its_declared_order(training_features, tmp_path, 
         "    return 'extra', StandardScaler(), ['extra_feature']\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(preprocessing, "__path__", [*preprocessing.__path__, str(tmp_path)])
+    monkeypatch.setattr(
+        preprocessing, "__path__", [*preprocessing.__path__, str(tmp_path)]
+    )
     features = training_features.assign(extra_feature=[5, 9])
 
     preprocessor = build_preprocessor().fit(features)

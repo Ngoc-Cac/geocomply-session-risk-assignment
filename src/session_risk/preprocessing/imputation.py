@@ -22,11 +22,17 @@ class ImputationConfig:
         if not self.candidate_clusters or any(
             not isinstance(k, int) or k < 1 for k in self.candidate_clusters
         ):
-            raise ValueError("imputation.candidate_clusters must contain positive integers")
+            raise ValueError(
+                "imputation.candidate_clusters must contain positive integers"
+            )
         if len(set(self.candidate_clusters)) != len(self.candidate_clusters):
-            raise ValueError("imputation.candidate_clusters must not contain duplicates")
+            raise ValueError(
+                "imputation.candidate_clusters must not contain duplicates"
+            )
         if not isinstance(self.selection_folds, int) or self.selection_folds < 2:
-            raise ValueError("imputation.selection_folds must be an integer of at least 2")
+            raise ValueError(
+                "imputation.selection_folds must be an integer of at least 2"
+            )
 
 
 def build_imputer(
@@ -45,9 +51,9 @@ def build_imputer(
     elif method == "kmeans":
         if not cluster_columns:
             raise ValueError("K-means imputation requires clustering columns")
-        preprocessing.set_params(
-            consistency=StandardScaler()
-        ).set_output(transform="pandas")
+        preprocessing.set_params(consistency=StandardScaler()).set_output(
+            transform="pandas"
+        )
         return KMeansImputer(cluster_columns, n_clusters, seed)
     return None
 
@@ -71,16 +77,15 @@ class KMeansImputer(TransformerMixin, BaseEstimator):
         values = X["sensor_consistency"]
         if not values.notna().any():
             raise ValueError(
-                "Cluster mean imputation requires an observed "
-                "sensor_consistency value"
+                "Cluster mean imputation requires an observed sensor_consistency value"
             )
-        self.clusterer_ = KMeans(
-            self.n_clusters,
-            random_state=self.random_state
-        ).fit(X[list(self.columns)])
+        self.clusterer_ = KMeans(self.n_clusters, random_state=self.random_state).fit(
+            X[list(self.columns)]
+        )
 
         self.means_ = (
-            values.groupby(self.clusterer_.labels_).mean()
+            values.groupby(self.clusterer_.labels_)
+            .mean()
             .reindex(range(self.n_clusters))
             .fillna(values.mean())
             .to_numpy()
