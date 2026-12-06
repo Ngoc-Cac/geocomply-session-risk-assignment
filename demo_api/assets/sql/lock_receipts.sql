@@ -1,1 +1,0 @@
-LOCK TABLE session_events IN SHARE ROW EXCLUSIVE MODE;

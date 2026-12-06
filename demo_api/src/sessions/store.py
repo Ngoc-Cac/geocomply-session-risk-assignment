@@ -4,7 +4,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .models import Receipt, SessionEvent
+from .models import ScoreResult, SessionEvent, StoredEvent
 
 
 class SessionStore:
@@ -13,10 +13,11 @@ class SessionStore:
             name: (sql_dir / f"{name}.sql").read_text(encoding="utf-8")
             for name in (
                 "health",
-                "lock_receipts",
-                "insert_event",
-                "find_receipt",
-                "list_receipts",
+                "lock_session",
+                "find_scored_event",
+                "find_unscored_event",
+                "insert_scored_event",
+                "insert_unscored_event",
             )
         }
 
@@ -24,28 +25,65 @@ class SessionStore:
         with psycopg.connect(connect_timeout=2) as connection:
             connection.execute(self.queries["health"])
 
-    def receive(self, event: SessionEvent) -> tuple[Receipt, bool]:
-        with psycopg.connect(connect_timeout=2, row_factory=dict_row) as connection:
-            # Allocate receipt IDs in commit order so a watcher cannot skip a receipt.
-            connection.execute(self.queries["lock_receipts"])
-            row = connection.execute(
-                self.queries["insert_event"],
+    def receive_many(
+        self, items: list[tuple[SessionEvent, ScoreResult]]
+    ) -> list[tuple[StoredEvent, bool]]:
+        with (
+            psycopg.connect(connect_timeout=2, row_factory=dict_row) as connection,
+            connection.transaction(),
+        ):
+            return [
+                self._receive_one(connection, event, score) for event, score in items
+            ]
+
+    def _receive_one(
+        self, connection: psycopg.Connection, event: SessionEvent, score: ScoreResult
+    ) -> tuple[StoredEvent, bool]:
+        # Serialize same-session writes so idempotency checks see committed rows.
+        connection.execute(self.queries["lock_session"], (event.session_id,))
+        row = self._find(connection, event.session_id)
+        if row is not None:
+            return StoredEvent.model_validate(row), False
+
+        row = self._insert(connection, event, score)
+        if row is None:
+            row = self._find(connection, event.session_id)
+            return StoredEvent.model_validate(row), False
+        return StoredEvent.model_validate(row), True
+
+    def _find(self, connection: psycopg.Connection, session_id: str) -> dict | None:
+        return (
+            connection.execute(
+                self.queries["find_scored_event"], (session_id,)
+            ).fetchone()
+            or connection.execute(
+                self.queries["find_unscored_event"], (session_id,)
+            ).fetchone()
+        )
+
+    def _insert(
+        self, connection: psycopg.Connection, event: SessionEvent, score: ScoreResult
+    ) -> dict | None:
+        payload = Jsonb(event.model_dump(mode="json"))
+        if score.error is None:
+            return connection.execute(
+                self.queries["insert_scored_event"],
                 (
                     event.session_id,
                     event.account_id,
-                    Jsonb(event.model_dump(mode="json")),
+                    score.risk_probability,
+                    score.verdict,
+                    score.model_version,
+                    payload,
                 ),
             ).fetchone()
-            created = row is not None
-            if row is None:
-                row = connection.execute(
-                    self.queries["find_receipt"], (event.session_id,)
-                ).fetchone()
-        return Receipt.model_validate(row), created
-
-    def list_after(self, after: int) -> list[Receipt]:
-        with psycopg.connect(connect_timeout=2, row_factory=dict_row) as connection:
-            rows = connection.execute(
-                self.queries["list_receipts"], (after,)
-            ).fetchall()
-        return [Receipt.model_validate(row) for row in rows]
+        return connection.execute(
+            self.queries["insert_unscored_event"],
+            (
+                event.session_id,
+                event.account_id,
+                score.error,
+                score.model_version,
+                payload,
+            ),
+        ).fetchone()

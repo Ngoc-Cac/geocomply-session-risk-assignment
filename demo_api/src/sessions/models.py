@@ -10,8 +10,29 @@ class SessionEvent(BaseModel):
     account_id: str = Field(min_length=1)
 
 
-class Receipt(BaseModel):
+class StoredEvent(BaseModel):
     id: int
     session_id: str
     account_id: str
     received_at: datetime
+    risk_probability: float | None
+    verdict: str
+    model_version: str
+    error: str | None = None
+
+
+class IngestResponse(BaseModel):
+    message: str = "Received successfully"
+    received: int
+    stored: int
+    duplicates: int
+    unscored: int
+
+
+class ScoreResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    risk_probability: float | None
+    verdict: str
+    model_version: str
+    error: str | None = None
