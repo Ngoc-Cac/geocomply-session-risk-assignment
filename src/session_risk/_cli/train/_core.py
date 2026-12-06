@@ -13,22 +13,32 @@ from session_risk.training.data_models import TrainingConfig
 from session_risk.training.run import run_training
 
 _TEMPLATE = files(__name__).joinpath("report_template.txt").read_text(encoding="utf-8")
+_FOLD_SUMMARY_KEYS = ("fold", "sessions", "accounts", "positives", "ap")
+_POSITIVE_CLASS_METRIC_KEYS = ("precision", "recall", "f1-score")
 
 
 def _print_metrics(metrics: dict) -> None:
-    by_fold = pd.DataFrame([
-        {
-            **{key: fold[key] for key in ("fold", "sessions", "accounts", "positives", "ap")},
-            **{key: fold["classification_report"]["1"][key] for key in ("precision", "recall", "f1-score")},
-        }
-        for fold in metrics["folds"]
-    ]).set_index("fold")
     overall = metrics["overall"]
     report = overall["classification_report"]
     labels = ["0", "1"]
+
+    by_fold = pd.DataFrame(
+        [
+            {
+                **{key: fold[key] for key in _FOLD_SUMMARY_KEYS},
+                **{
+                    key: fold["classification_report"]["1"][key]
+                    for key in _POSITIVE_CLASS_METRIC_KEYS
+                },
+            }
+            for fold in metrics["folds"]
+        ]
+    ).set_index("fold")
     by_class = pd.DataFrame.from_dict(
-        {key: report[key] for key in [*labels, "weighted avg"]}, orient="index",
+        {key: report[key] for key in [*labels, "weighted avg"]},
+        orient="index",
     ).astype({"support": int})
+
     matrix = pd.DataFrame(
         overall["confusion_matrix"],
         index=pd.Index(labels, name="Actual"),
@@ -62,9 +72,14 @@ def _write_manifest(
     }
     tables = []
     for name, values in sections.items():
-        entries = [f"{key} = {json.dumps(value, allow_nan=False)}" for key, value in values.items()]
+        entries = [
+            f"{key} = {json.dumps(value, allow_nan=False)}"
+            for key, value in values.items()
+        ]
         tables.append("\n".join([f"[{name}]", *entries]))
-    (directory / "manifest.toml").write_text("\n\n".join(tables) + "\n", encoding="utf-8")
+    (directory / "manifest.toml").write_text(
+        "\n\n".join(tables) + "\n", encoding="utf-8"
+    )
 
 
 def run_train(args: argparse.Namespace) -> None:
@@ -80,13 +95,10 @@ def run_train(args: argparse.Namespace) -> None:
     with TemporaryDirectory(prefix=".training-", dir=output_dir.parent) as staging_dir:
         staging = Path(staging_dir)
         artifact_paths = result.save(staging)
-        _write_manifest(
-            staging,
-            config,
-            sha256(source).hexdigest(),
-            artifact_paths
-        )
+        _write_manifest(staging, config, sha256(source).hexdigest(), artifact_paths)
         staging.rename(output_dir)
 
     _print_metrics(result.metrics)
-    print(f"\nSaved checkpoint, predictions, metrics, and manifest to {output_dir}")
+    print(
+        f"\nSaved checkpoint, serving model, predictions, metrics, and manifest to {output_dir}"
+    )

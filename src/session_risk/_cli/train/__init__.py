@@ -9,26 +9,17 @@ _TEMPLATE = files(__name__).joinpath("report_template.txt").read_text(encoding="
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     parser = subparsers.add_parser(
-        "train",
-        help="Train and evaluate the logistic regression baseline"
+        "train", help="Train and evaluate the logistic regression baseline"
     )
+    parser.add_argument("training_csv", type=Path, help="Labeled sessions CSV")
     parser.add_argument(
-        "training_csv",
-        type=Path,
-        help="Labeled sessions CSV"
-    )
-    parser.add_argument(
-        "--config",
-        "-c",
-        type=Path,
-        required=True,
-        help="Training settings in TOML"
+        "--config", "-c", type=Path, required=True, help="Training settings in TOML"
     )
     parser.add_argument(
         "--output-dir",
         "-o",
         type=Path,
         required=True,
-        help="New directory for training results"
+        help="New directory for training results",
     )
     parser.set_defaults(handler=run_train)

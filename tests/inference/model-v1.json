@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "feature_order": ["handshake_ms", "step_ratio", "sensor_consistency", "retry_count", "sensor_avg_var", "sensor_count", "permission_count", "utc_hour_cos", "utc_hour_sin"],
+  "features": {"sensor_sample_counts": false},
+  "scalers": {
+    "handshake_ms": [0, 1],
+    "step_ratio": [0, 1],
+    "sensor_consistency": [0.5, 0.25],
+    "retry_count": [0, 1],
+    "sensor_avg_var": [0, 1],
+    "sensor_count": [0, 1],
+    "permission_count": [0, 1],
+    "utc_hour_cos": [0, 1],
+    "utc_hour_sin": [0, 1]
+  },
+  "imputation": {"kind": "constant", "fill": -0.5},
+  "classifier": {"coefficients": [1, 2, 3, 4, 5, 6, 7, 8, 9], "intercept": 0.25}
+}
