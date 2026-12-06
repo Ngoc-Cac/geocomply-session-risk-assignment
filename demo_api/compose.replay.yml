@@ -1,19 +1,26 @@
 services:
   replay:
-    image: python:3.14-slim
+    image: session-risk-demo-api
+    build: .
     depends_on:
       api:
         condition: service_healthy
     environment:
       API_URL: http://api:8000
       REPLAY_CSV: /data/stream_sessions.csv
-    working_dir: /app
-    command: ["python", "-Bu", "-m", "replayer.server"]
+    command:
+      [
+        "uvicorn",
+        "replayer.server:create_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8001",
+      ]
     ports:
       - "127.0.0.1:${REPLAY_PORT:-8081}:8001"
     volumes:
-      - ./replayer/engine.py:/app/replayer/engine.py:ro
-      - ./replayer/server.py:/app/replayer/server.py:ro
       - ../asset/data/stream_sessions.csv:/data/stream_sessions.csv:ro
     healthcheck:
       test:

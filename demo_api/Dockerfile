@@ -19,4 +19,5 @@ FROM base AS runtime
 COPY --from=builder /app/.venv /app/.venv
 COPY src ./src
 COPY assets ./assets
+COPY replayer ./replayer
 CMD ["uvicorn", "--app-dir", "src", "server:create_app", "--factory", "--host", "0.0.0.0"]

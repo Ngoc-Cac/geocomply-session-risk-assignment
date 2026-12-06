@@ -1,12 +1,17 @@
-import json
-from collections.abc import Callable, Iterable
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
-from datetime import datetime
-from time import monotonic, sleep
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable, Iterable, Iterator
+from datetime import datetime, timedelta
+
+import httpx
+
+from .clock import Clock
+
+logger = logging.getLogger(__name__)
 
 type Event = dict[str, str]
+_BATCH_WINDOW = timedelta(seconds=30)
+_MAX_BATCH_SIZE = 100
 
 
 def event_time(event: Event) -> datetime | None:
@@ -17,102 +22,94 @@ def event_time(event: Event) -> datetime | None:
     return timestamp if timestamp.tzinfo is not None else None
 
 
-def _chunks(rows: Iterable[Event], size: int) -> Iterable[list[Event]]:
+def _batches(
+    rows: Iterable[Event], batch_event: bool
+) -> Iterator[tuple[datetime | None, list[Event]]]:
+    if not batch_event:
+        for row in rows:
+            yield event_time(row), [row]
+        return
+
     batch: list[Event] = []
+    first = earliest = latest = None
     for row in rows:
-        batch.append(row)
-        if len(batch) == size:
-            yield batch
-            batch = []
+        timestamp = event_time(row)
+        if timestamp is not None and earliest is not None and latest is not None:
+            start = min(earliest, timestamp)
+            end = max(latest, timestamp)
+            if end - start <= _BATCH_WINDOW and len(batch) < _MAX_BATCH_SIZE:
+                batch.append(row)
+                earliest, latest = start, end
+                continue
+
+        if batch:
+            yield first, batch
+        first = earliest = latest = timestamp
+        batch = [row]
     if batch:
-        yield batch
+        yield first, batch
 
 
-def replay(
-    rows: Iterable[Event],
-    send: Callable[[list[Event]], dict[str, int]],
-    report: Callable[[str], None],
-    *,
-    speed: float | None,
-    workers: int,
-    batch_size: int = 100,
-    clock: Callable[[], float] = monotonic,
-    pause: Callable[[float], None] = sleep,
-) -> None:
-    def send_and_report(batch: list[Event]) -> None:
-        counts = send(batch)
-        for outcome, count in counts.items():
-            for _ in range(count):
-                report(outcome)
-
-    first_event = None
-    started = 0.0
-    pending = set()
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        for batch in _chunks(rows, batch_size):
-            if len(pending) == workers:
-                done, pending = wait(pending, return_when=FIRST_COMPLETED)
-                for future in done:
-                    future.result()
-
-            if speed is not None:
-                # pace by the first event timestamp seen in this batch
-                timestamp = next(
-                    (event_time(row) for row in batch if event_time(row) is not None),
-                    None,
-                )
-                if timestamp is not None:
-                    if first_event is None:
-                        first_event, started = timestamp, clock()
-                    deadline = (
-                        started + (timestamp - first_event).total_seconds() / speed
-                    )
-                    if (delay := deadline - clock()) > 0:
-                        pause(delay)
-
-            pending.add(pool.submit(send_and_report, batch))
-
-        for future in as_completed(pending):
-            future.result()
-
-
-def post_batch(api_url: str, events: list[Event]) -> dict[str, int]:
-    request = Request(
-        f"{api_url}/sessions",
-        data=json.dumps(events).encode(),
-        headers={"Content-Type": "application/json"},
-    )
+async def post_batch(client: httpx.AsyncClient, events: list[Event]) -> dict[str, int]:
     delays = iter((0.5, 1.0))
     while True:
         try:
-            with urlopen(request, timeout=30) as response:
-                body = json.load(response)
-                if isinstance(body, list):
-                    # legacy/unexpected
-                    return {"stored": len(body), "duplicates": 0, "rejected": 0}
-                if "results" in body:
-                    return {
-                        "stored": body.get("stored", 0),
-                        "duplicates": body.get("duplicates", 0),
-                        "rejected": body.get("unscored", 0),
-                    }
-                # single-record response
-                outcome = "duplicates" if response.status == 200 else "stored"
-                rejected = 1 if body.get("error") else 0
-                return {
-                    "stored": 0 if outcome == "duplicates" else 1,
-                    "duplicates": 1 if outcome == "duplicates" else 0,
-                    "rejected": rejected,
-                }
-        except (URLError, TimeoutError) as error:
-            if isinstance(error, HTTPError):
-                error.close()
-                if error.code == 422:
-                    print(f"Rejected batch of {len(events)}: HTTP 422")
-                    return {"stored": 0, "duplicates": 0, "rejected": len(events)}
-                if error.code < 500 and error.code != 429:
+            response = await client.post("/sessions", json=events)
+            if response.status_code == 422:
+                logger.warning("Rejected batch of %d sessions: HTTP 422", len(events))
+                return {"stored": 0, "duplicates": 0, "rejected": len(events)}
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            if isinstance(error, httpx.HTTPStatusError):
+                status = error.response.status_code
+                if status != 429 and not 500 <= status < 600:
                     raise
             delay = next(delays, None)
             if delay is None:
                 raise
-            sleep(delay)
+            await asyncio.sleep(delay)
+        else:
+            break
+
+    body = response.json()
+    return {
+        "stored": body["stored"],
+        "duplicates": body["duplicates"],
+        "rejected": body["unscored"],
+    }
+
+
+async def replay_once(
+    rows: Iterable[Event],
+    *,
+    send: Callable[[list[Event]], Awaitable[None]],
+    speed: float | None,
+    workers: int,
+    batch_event: bool,
+    clock: Clock,
+) -> bool:
+    """Dispatch one CSV pass and return whether it contained any events."""
+    slots = asyncio.Semaphore(workers)
+    anchor_event: datetime | None = None
+    anchor_at = 0.0
+    dispatched = False
+
+    async def send_with_slot(batch: list[Event]) -> None:
+        try:
+            await send(batch)
+        finally:
+            slots.release()
+
+    async with asyncio.TaskGroup() as requests:
+        for timestamp, batch in _batches(rows, batch_event):
+            await slots.acquire()
+            due = clock.now()
+            if speed is not None and timestamp is not None:
+                if anchor_event is None:
+                    anchor_event, anchor_at = timestamp, due
+                due = anchor_at + (timestamp - anchor_event).total_seconds() / speed
+            await clock.wait_until(due)
+            requests.create_task(send_with_slot(batch))
+            dispatched = True
+
+    return dispatched

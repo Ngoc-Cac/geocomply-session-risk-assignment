@@ -1,40 +1,43 @@
+import asyncio
 import unittest
-from threading import Barrier
 
 from hamcrest import assert_that, equal_to
-from replayer.engine import replay
+from replayer.engine import replay_once
 
 
-class ReplayTest(unittest.TestCase):
-    def test_scaled_schedule_keeps_missing_timestamps_in_place(self):
+class FakeClock:
+    def __init__(self, start: float = 0.0):
+        self.time = start
+
+    def now(self) -> float:
+        return self.time
+
+    async def wait_until(self, deadline: float) -> None:
+        self.time = max(self.time, deadline)
+
+
+class ReplayEngineTest(unittest.IsolatedAsyncioTestCase):
+    async def test_scaled_schedule_keeps_missing_timestamps_in_place(self):
         rows = [
             {"session_id": "first", "event_ts": "2026-09-01T01:00:00Z"},
             {"session_id": "missing", "event_ts": ""},
             {"session_id": "next", "event_ts": "2026-09-01T02:00:00Z"},
             {"session_id": "last", "event_ts": "2026-09-01T02:30:00Z"},
         ]
-        now = 10.0
+        clock = FakeClock(start=10.0)
         sent = []
 
-        def pause(seconds):
-            nonlocal now
-            now += seconds
-
-        def send(batch):
+        async def send(batch):
             for event in batch:
-                sent.append((event["session_id"], now))
-            return {"stored": len(batch), "duplicates": 0, "rejected": 0}
+                sent.append((event["session_id"], clock.now()))
 
-        outcomes = []
-        replay(
+        await replay_once(
             rows,
-            send,
-            outcomes.append,
+            send=send,
             speed=3600,
             workers=1,
-            batch_size=1,
-            clock=lambda: now,
-            pause=pause,
+            batch_event=False,
+            clock=clock,
         )
 
         assert_that(
@@ -43,32 +46,54 @@ class ReplayTest(unittest.TestCase):
                 [("first", 10.0), ("missing", 10.0), ("next", 11.0), ("last", 11.5)],
             ),
         )
-        assert_that(outcomes, equal_to(["stored"] * 4))
 
-    def test_replay_keeps_sending_while_a_slow_request_is_pending(self):
-        started = Barrier(2, timeout=1)
-        release = Barrier(2, timeout=1)
-        outcomes = []
+    async def test_batch_event_groups_only_similar_timestamps(self):
+        rows = [
+            {"session_id": "a", "event_ts": "2026-09-01T01:00:00Z"},
+            {"session_id": "b", "event_ts": "2026-09-01T01:00:30Z"},
+            {"session_id": "c", "event_ts": "2026-09-01T01:01:15Z"},
+            {"session_id": "missing", "event_ts": ""},
+            {"session_id": "d", "event_ts": "2026-09-01T01:01:30Z"},
+        ]
+        batches = []
 
-        def send(batch):
-            if batch[0]["session_id"] == "slow":
-                started.wait()
-                release.wait()
-            return {"stored": 1, "duplicates": 0, "rejected": 0}
+        async def send(batch):
+            batches.append([event["session_id"] for event in batch])
 
-        def report(outcome):
-            outcomes.append(outcome)
-            if outcome == "stored" and len(outcomes) == 1:
-                started.wait()
-                release.wait()
-
-        replay(
-            [{"session_id": "slow"}, {"session_id": "fast"}],
-            send,
-            report,
+        await replay_once(
+            rows,
+            send=send,
             speed=None,
-            workers=2,
-            batch_size=1,
+            workers=1,
+            batch_event=True,
+            clock=FakeClock(),
         )
 
-        assert_that(outcomes, equal_to(["stored", "stored"]))
+        assert_that(batches, equal_to([["a", "b"], ["c"], ["missing"], ["d"]]))
+
+    async def test_replay_keeps_sending_while_a_slow_request_is_pending(self):
+        slow_started = asyncio.Event()
+        fast_finished = asyncio.Event()
+        sent = []
+
+        async def send(batch):
+            session_id = batch[0]["session_id"]
+            if session_id == "slow":
+                slow_started.set()
+                await fast_finished.wait()
+            else:
+                await slow_started.wait()
+                fast_finished.set()
+            sent.append(session_id)
+
+        async with asyncio.timeout(2):
+            await replay_once(
+                [{"session_id": "slow"}, {"session_id": "fast"}],
+                send=send,
+                speed=None,
+                workers=2,
+                batch_event=False,
+                clock=FakeClock(),
+            )
+
+        assert_that(sent, equal_to(["fast", "slow"]))

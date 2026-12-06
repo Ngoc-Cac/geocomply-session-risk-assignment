@@ -5,4 +5,7 @@
 !src/**
 !assets/
 !assets/**
+!replayer/
+!replayer/**
+replayer/tests/
 **/__pycache__/
