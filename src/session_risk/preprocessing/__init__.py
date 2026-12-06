@@ -52,8 +52,8 @@ def build_preprocessor(
     """Return a fresh transformer for the numeric session feature table.
 
     The consistency branch is built for the requested imputation method: zero or
-    median impute before scaling, while kmeans leaves scaling to the caller's
-    post-imputer and preserves column names.
+    median scale first and then impute, while kmeans leaves scaling to the
+    caller's post-imputer and preserves column names.
 
     Baseline order: handshake_ms, step_ratio, sensor_consistency, retry_count,
     sensor_avg_var, sensor_count, permission_count, utc_hour_cos, utc_hour_sin.

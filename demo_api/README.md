@@ -16,7 +16,9 @@ stream_sessions.csv -> replay -> POST /sessions -> model -> PostgreSQL <--> TUI 
 - `uv` for the watch script.
 - cd to `demo_api/` and run the commands below.
 
-Create the demo environment file and set a database password:
+For manual setup, create the demo environment file and set a database password
+if `.env` does not already exist. The root `make demo` target handles this
+automatically:
 
 ```sh
 cp .env.spec .env
