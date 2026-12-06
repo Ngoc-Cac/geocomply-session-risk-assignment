@@ -1,0 +1,3 @@
+ Replay control | R Close | {state}
+Run: {run_id} | Loop: {loop} | Stored: {stored}  Duplicates: {duplicates}  Rejected: {rejected}
+S Start one pass | L Start/toggle loop | P Pause/resume

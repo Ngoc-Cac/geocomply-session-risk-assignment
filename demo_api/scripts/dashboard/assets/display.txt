@@ -1,0 +1,8 @@
+ Session risk dashboard | {view}
+Tab View | j/k, arrows, wheel Scroll | F Filter | R Replay | Q Quit
+Refresh: {interval:g}s   {timestamp}
+Scored: {scored}  Unscored: {unscored}  Suspicious: {suspicious}  Clear: {clear}  Avg: {average}
+Filter verdict: {verdict_filter} | Probability: {probability_filter}
+Rows {first}-{last} of {matching} | {mode}
+{columns}
+{rows}{replay_panel}{message}
