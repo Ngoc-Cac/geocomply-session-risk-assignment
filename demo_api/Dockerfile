@@ -1,8 +1,8 @@
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 FROM python:3.14-slim AS base
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
+# Keep Python logs unbuffered so Docker/Compose shows them immediately.
+ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
@@ -12,7 +12,7 @@ FROM base AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates
 COPY --from=uv /uv /bin/uv
 COPY pyproject.toml uv.lock ./
-RUN UV_LINK_MODE=copy uv sync --locked --no-dev
+RUN uv sync --locked --no-dev
 
 FROM base AS runtime
 

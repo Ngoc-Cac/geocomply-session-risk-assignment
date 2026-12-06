@@ -6,8 +6,10 @@ services:
       POSTGRES_USER: session_risk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for the demo}
     volumes:
-      - postgres_data:/var/lib/postgresql
+      - postgres_scoring_data:/var/lib/postgresql
       - ./assets/sql/schema.sql:/docker-entrypoint-initdb.d/01-session-events.sql:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "session_risk", "-d", "session_risk"]
       interval: 2s
@@ -38,4 +40,5 @@ services:
       retries: 15
 
 volumes:
-  postgres_data:
+  # Use a separate volume so the scoring schema can initialize alongside old receipts.
+  postgres_scoring_data:
